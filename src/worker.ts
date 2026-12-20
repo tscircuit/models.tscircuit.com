@@ -111,6 +111,7 @@ export default {
       CACHE_VERSION,
       entry.library,
       entry.fn,
+      config.spec,
       config.values,
       format,
     ])

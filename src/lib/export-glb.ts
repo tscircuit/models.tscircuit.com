@@ -13,8 +13,12 @@ export function exportGlb(meshes: PreviewMesh[]): ArrayBuffer {
     const min = [Infinity, Infinity, Infinity],
       max = [-Infinity, -Infinity, -Infinity]
     for (let i = 0; i < values.length; i++) {
-      min[i % 3] = Math.min(min[i % 3], values[i])
-      max[i % 3] = Math.max(max[i % 3], values[i])
+      const value = values[i]
+      if (!Number.isFinite(value)) {
+        throw new Error("The model contains invalid coordinates.")
+      }
+      min[i % 3] = Math.min(min[i % 3], value)
+      max[i % 3] = Math.max(max[i % 3], value)
     }
     chunks.push(
       new Uint8Array(values.buffer, values.byteOffset, values.byteLength),
@@ -36,11 +40,18 @@ export function exportGlb(meshes: PreviewMesh[]): ArrayBuffer {
     return accessors.length - 1
   }
   for (const mesh of meshes) {
+    if (mesh.positions.length < 3) continue
     const positions = new Float32Array(mesh.positions.length)
     for (let i = 0; i < positions.length; i += 3) {
-      positions[i] = mesh.positions[i] * 0.001
-      positions[i + 1] = mesh.positions[i + 2] * 0.001
-      positions[i + 2] = -mesh.positions[i + 1] * 0.001
+      const x = mesh.positions[i]
+      const y = mesh.positions[i + 1]
+      const z = mesh.positions[i + 2]
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+        throw new Error("The model contains invalid coordinates.")
+      }
+      positions[i] = x * 0.001
+      positions[i + 1] = z * 0.001
+      positions[i + 2] = -y * 0.001
     }
     const geometry = new BufferGeometry()
     geometry.setAttribute("position", new BufferAttribute(positions, 3))

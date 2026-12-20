@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import worker from "../src/worker"
+import { exportGlb } from "../src/lib/export-glb"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { inspectParasolid } from "./parasolid-helpers"
 
@@ -151,4 +152,57 @@ test("formats and parameter overrides use different cache entries", async () => 
     await Promise.all(pending)
   }
   expect(data.size).toBe(3)
+})
+test("different footprint specs for the same function use distinct KV cache entries", async () => {
+  const { env, ctx, pending, data } = environment()
+  const first = await worker.fetch(
+    new Request("https://models.tscircuit.com/res0402.glb"),
+    env,
+    ctx,
+  )
+  expect(first.status).toBe(200)
+  expect(first.headers.get("X-Model-Cache")).toBe("MISS")
+  const firstBytes = new Uint8Array(await first.arrayBuffer())
+  await Promise.all(pending)
+
+  const second = await worker.fetch(
+    new Request("https://models.tscircuit.com/res0805.glb"),
+    env,
+    ctx,
+  )
+  expect(second.status).toBe(200)
+  expect(second.headers.get("X-Model-Cache")).toBe("MISS")
+  const secondBytes = new Uint8Array(await second.arrayBuffer())
+  await Promise.all(pending)
+
+  expect(data.size).toBe(2)
+  expect(secondBytes).not.toEqual(firstBytes)
+})
+test("exportGlb skips empty meshes and rejects non-finite coordinates", () => {
+  expect(() =>
+    exportGlb([{ positions: new Float32Array(0), color: "#888888" }]),
+  ).toThrow("This model has no geometry to download.")
+
+  const glb = exportGlb([
+    { positions: new Float32Array(0), color: "#888888" },
+    {
+      positions: new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0]),
+      color: "#888888",
+    },
+  ])
+  const view = new DataView(glb)
+  const jsonLength = view.getUint32(12, true)
+  const jsonText = new TextDecoder().decode(new Uint8Array(glb, 20, jsonLength))
+  const parsed = JSON.parse(jsonText)
+  expect(parsed.meshes).toHaveLength(1)
+  expect(parsed.accessors[0].min.every(Number.isFinite)).toBe(true)
+
+  expect(() =>
+    exportGlb([
+      {
+        positions: new Float32Array([0, 0, 0, Number.NaN, 0, 0, 0, 10, 0]),
+        color: "#888888",
+      },
+    ]),
+  ).toThrow("The model contains invalid coordinates.")
 })
