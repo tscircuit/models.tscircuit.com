@@ -16,6 +16,7 @@ import type { PreviewMesh } from "../src/lib/catalog-types"
 
 for (const [fn, edits] of [
   ["spurgear", { faceWidth: 9, hubLength: 0 }],
+  ["nema", { nemaSize: 34 }],
   [
     "flexscreen",
     {

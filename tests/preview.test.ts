@@ -198,6 +198,9 @@ test("nema34 matches the 34HS31-6004S1 keyed shaft, flange and rear casting", ()
   expect(solidAt(8, 2.7, 14)).toBe(false)
   expect(solidAt(8, 0, 6)).toBe(false)
   expect(solidAt(8, 0, 1)).toBe(false)
+  expect(solidAt(0, 0, 1)).toBe(true)
+  expect(solidAt(38.374, -24.447, -0.5)).toBe(false)
+  expect(solidAt(38.374, -24.447, -3)).toBe(true)
   for (const x of [-34.8, 34.8]) {
     for (const y of [-34.8, 34.8]) {
       expect(solidAt(x, y, -9)).toBe(false)

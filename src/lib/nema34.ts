@@ -1,7 +1,9 @@
 import jscad from "@jscad/modeling"
 import type { Geom3 } from "@jscad/modeling/src/geometries/types"
-import { nemaMotorModelPropsSchema } from "@tscircuit/modelprinter"
-import type { NemaMotorModelProps } from "@tscircuit/modelprinter"
+import {
+  nemaMotorModelPropsSchema,
+  type NemaMotorModelProps,
+} from "@tscircuit/modelprinter"
 
 const { subtract, union } = jscad.booleans
 const { circle, cuboid, cylinder, rectangle, roundedRectangle } = jscad.primitives
@@ -76,7 +78,6 @@ function keyedShaft(shaft: Geom3, tip: number) {
 function cable(p: NemaMotorModelProps) {
   const z = -p.bodyLength + p.rearCapLength
   const jacketLength = p.wireLength * 0.7
-  const leadLength = p.wireLength - jacketLength
   const rotate = (part: Geom3) => rotateZ((p.wireSideAngle - 90) * Math.PI / 180, part)
   // Show a short length of jacket and the four conductor ends in place
   // of the full metre of flexible cable.
@@ -85,7 +86,7 @@ function cable(p: NemaMotorModelProps) {
     paint(cuboid({ size: [17, 7, 11], center: [0, 51.5, z - 5.5] }), rubber),
     paint(disc(3.75, z, z + jacketLength, 0, 49), rubber),
     ...["#252830", "#31924c", "#cf3932", "#266bba"].map((color, index) =>
-      paint(disc(1, z + jacketLength, z + jacketLength + leadLength,
+      paint(disc(1, z + jacketLength, z + p.wireLength,
         index % 2 ? 1.25 : -1.25, index < 2 ? 47.75 : 50.25), color)),
   ].map(rotate)
 }
@@ -101,17 +102,22 @@ export function renderNema34(
   render: (props: Record<string, unknown>) => Geom3[],
 ): Geom3[] {
   const p = nemaMotorModelPropsSchema.parse(values)
-  const stockFlange = p.bodyWidth === 86 && p.faceCornerChamfer === 8 &&
+  const flags = new Set(spec.toLowerCase().split("_"))
+  const stockFlange =
+    p.bodyWidth === 86 && p.faceCornerChamfer === 8 &&
     p.frontCapLength === 10 && p.mountingHoleThrough &&
     p.mountingHoleSpacing === 69.6 && p.mountingHoleDiameter === 6.5
-  const stockRear = p.backFacePlain && !spec.includes("_plainbackface") &&
+  const stockRear =
+    p.backFacePlain && !flags.has("plainbackface") && !flags.has("backfaceplain") &&
     p.bodyWidth === 86 && p.rearStepped && p.rearCapLength === 17 &&
     p.rearCornerChamfer === 14 * Math.SQRT2 && p.rearCornerFilletRadius === 4 &&
     p.rearCornerRecessRadius === 7
-  const stockCable = p.wireStubs && p.wireCount === 4 && p.wireDiameter === 2 &&
+  const stockCable =
+    p.wireStubs && p.wireCount === 4 && p.wireDiameter === 2 &&
     p.wireSideAngle % 90 === 0 && p.bodyWidth === 86 && p.rearCapLength === 17 &&
     p.wireLength <= p.bodyLength - p.rearCapLength && p.wireLength >= 5
-  const stockShaft = p.roundShaft && !spec.includes("_round") &&
+  const stockShaft =
+    p.roundShaft && !flags.has("round") && !flags.has("roundshaft") &&
     p.shaftDiameter === 14 && p.shaftLength >= p.pilotLength + 25
   const parts = render(stockCable ? { ...p, wireStubs: false, noWires: true } : p)
   const result: Geom3[] = []
@@ -120,15 +126,22 @@ export function renderNema34(
   const near = (a: number, b: number) => Math.abs(a - b) < 0.001
   for (const part of parts) {
     const [[x, , lo], [, , hi]] = jscad.measurements.measureBoundingBox(part)
-    if (stockFlange && lo >= -10.001 && hi <= 0.001) continue
+    // The stock flange replaces both the plate and its recessed heads.
+    if (stockFlange && lo >= -p.frontCapLength - 0.001 && hi <= 0.001) continue
     if (stockShaft && near(lo, p.pilotLength) && near(hi, p.shaftLength)) {
       result.push(...keyedShaft(part, p.shaftLength))
     } else if (near(lo, 0) && near(hi, p.pilotLength) && p.pilotDiameter === 73 && p.shaftDiameter === 14) {
+      // The library starts its shaft at the top of the pilot. Continue
+      // that shaft through the annular relief to the mounting face.
       result.push(paint(subtract(part, disc(9, -1, hi + 1)), metal))
+      result.push(paint(disc(7, 0, hi), "#c5c9ce"))
     } else if (stockRear && near(lo, -p.bodyLength) && near(x, -43)) {
-      result.push(paint(subtract(part, disc(9, lo - 1, lo + 3),
+      const cap = subtract(
+        part,
+        disc(9, lo - 1, lo + 3),
         ...quarterTurns.map(a => rotateZ(a, disc(2, lo - 1, lo + 3, tieX, tieY))),
-      ), metal))
+      )
+      result.push(paint(cap, metal))
     } else if (stockFlange && near(hi, -10) && near(x, -43) && lo < -17) {
       // The silver front casting continues 7 mm past the flange.
       const collar = cuboid({ size: [90, 90, 8], center: [0, 0, -13] })
