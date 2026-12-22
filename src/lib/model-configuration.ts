@@ -490,6 +490,30 @@ const componentNames: Record<ModelName, string> = {
 }
 const placementKeys = ["offset", "rotation", "screenOffset", "screenRotation"]
 
+// STEPPERONLINE 34HS31-6004S1 STEP, in mm. The drawing specifies an
+// 80 mm maximum length and 69.6 mm nominal pitch. Use the actual 79.5 mm
+// housing and keep ModelPrinter's nominal mounting pattern.
+function nema34Defaults(input: Record<string, unknown>) {
+  const shoulder = 14 * Math.SQRT2
+  return {
+    bodyLength: 79.5,
+    rearCapLength: 17,
+    faceCornerChamfer: 8,
+    // Let ModelPrinter recompute radii for custom shoulders.
+    ...(input.bodyCornerChamfer === undefined && !input.chamfered && {
+      bodyCornerChamfer: shoulder,
+      bodyCornerRecessRadius: 7,
+      bodyCornerFilletRadius: 4,
+    }),
+    ...(input.rearCornerChamfer === undefined && !input.rearChamfered && !input.chamfered && {
+      rearCornerChamfer: shoulder,
+      rearCornerRecessRadius: 7,
+      rearCornerFilletRadius: 4,
+    }),
+    ...input,
+  }
+}
+
 /** Validate using upstream schemas; JSON-only properties still reach the live renderer. */
 export function configureModel(
   entry: CatalogEntry,
@@ -548,7 +572,9 @@ export function configureModel(
       } else if (typeof value === "string") input[key] = value.replace("x", ":")
     }
   }
-  const result = schema.safeParse(input)
+  const isNema34 = fn === "nema" && input.nemaSize === 34
+  const dimensions = isNema34 ? nema34Defaults(input) : input
+  const result = schema.safeParse(dimensions)
   if (!result.success) {
     throw new Error(
       result.error.issues
@@ -589,9 +615,12 @@ export function configureModel(
       : []),
   ]
   const component = componentNames[fn]
+  // Keep the share URL editable without pinning defaults. Standalone code
+  // needs the preset dimensions because the package defaults differ.
+  const codeSpec = isNema34 ? serializeModelInput(fn, dimensions) : spec
   const code = warnings.length
     ? `import { ${component} } from "jscad-electronics"\n\nconst props = ${JSON.stringify(parsed, null, 2)}\n\n<${component} {...props} />`
-    : `import { modelprinter } from "@tscircuit/modelprinter"\n\nconst model = modelprinter.string(${JSON.stringify(spec)}).json()`
+    : `import { modelprinter } from "@tscircuit/modelprinter"\n\nconst model = modelprinter.string(${JSON.stringify(codeSpec)}).json()`
   return {
     spec,
     values: parsed,

@@ -28,6 +28,7 @@ import type {
   PreviewRequest,
   PreviewResult,
 } from "./catalog-types"
+import { renderNema34 } from "./nema34"
 import { createConfiguredFootprint } from "./footprint-configuration"
 
 const MAX_TRIANGLES = 400_000
@@ -203,7 +204,9 @@ export function generatePreview(
       const component = modelComponents[request.fn] ?? Object.entries(modelComponentsLibrary).find(([name, value]) => name.toLowerCase() === request.fn && typeof value === "function")?.[1] as ComponentType<any> | undefined
       if (!component)
         throw new Error(`No geometry generator is available for ${request.fn}.`)
-      const geometries = renderComponent(component, request.values)
+      const geometries = request.fn === "nema" && request.values.nemaSize === 34
+        ? renderNema34(request.values, request.spec, props => renderComponent(component, props))
+        : renderComponent(component, request.values)
       onGeometry?.(geometries)
       const meshes = meshGeometries(geometries)
       if (meshes.length === 0)
