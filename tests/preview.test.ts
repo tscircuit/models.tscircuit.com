@@ -170,3 +170,58 @@ test("released NEMA23 renderer keeps the rear shoulders flush with the body", ()
   })
   expect(preview.error).toBeUndefined()
 })
+
+function nema34Preview(edits: Record<string, unknown> = {}) {
+  const motor = modelCatalog.find(entry => entry.fn === "nema")!
+  const config = configureModel(motor, { nemaSize: 34, ...edits })
+  let solids: Parameters<typeof geometryToMesh>[0][] = []
+  const preview = generatePreview(
+    { id: 34, library: "modelprinter", fn: "nema", ...config },
+    parts => { solids = parts },
+  )
+  expect(preview.error).toBeUndefined()
+  const solidAt = (x: number, y: number, z: number) => {
+    const probe = jscad.primitives.cuboid({ size: [0.1, 0.1, 0.1], center: [x, y, z] })
+    return solids.some(part =>
+      jscad.measurements.measureVolume(jscad.booleans.intersect(part, probe)) > 0.0009,
+    )
+  }
+  return { ...preview, solidAt }
+}
+
+test("nema34 matches the 34HS31-6004S1 keyed shaft, flange and rear casting", () => {
+  const { bounds, solidAt } = nema34Preview()
+  expect(bounds!.min[2]).toBeCloseTo(-79.5, 3)
+  expect(bounds!.max[2]).toBeCloseTo(32, 3)
+  expect(bounds!.max[1]).toBeCloseTo(55, 3)
+  expect(solidAt(8.8, 0, 14)).toBe(true)
+  expect(solidAt(8, 2.7, 14)).toBe(false)
+  expect(solidAt(8, 0, 6)).toBe(false)
+  expect(solidAt(8, 0, 1)).toBe(false)
+  expect(solidAt(0, 0, 1)).toBe(true)
+  expect(solidAt(38.374, -24.447, -0.5)).toBe(false)
+  expect(solidAt(38.374, -24.447, -3)).toBe(true)
+  for (const x of [-34.8, 34.8]) {
+    for (const y of [-34.8, 34.8]) {
+      expect(solidAt(x, y, -9)).toBe(false)
+      expect(solidAt(x, y, -22)).toBe(false)
+      expect(solidAt(x, y, -75)).toBe(false)
+    }
+  }
+  for (const [x, y] of [[38.374, -24.447], [24.447, 38.374], [-38.374, 24.447], [-24.447, -38.374]]) {
+    expect(solidAt(x, y, -78)).toBe(false)
+    expect(solidAt(x, y, -76)).toBe(true)
+  }
+  expect(solidAt(0, 0, -78)).toBe(false)
+  expect(solidAt(0, 0, -76)).toBe(true)
+}, 15000)
+
+test("nema34 still accepts explicit round, plain, unwired and length overrides", () => {
+  const { bounds, solidAt } = nema34Preview({
+    roundShaft: true, backFacePlain: true, noWires: true, bodyLength: 90,
+  })
+  expect(bounds!.min[2]).toBeCloseTo(-90, 3)
+  expect(bounds!.max[1]).toBeCloseTo(43, 3)
+  expect(solidAt(8, 0, 14)).toBe(false)
+  expect(solidAt(0, 0, -89)).toBe(true)
+})

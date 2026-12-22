@@ -697,3 +697,11 @@ test("extensionless model paths open the matching configuration and return home"
   await page.reload()
   await expect(page.locator(".example-grid")).toBeVisible()
 })
+
+test("the NEMA34 preview link opens the keyed motor configuration", async ({ page }) => {
+  await page.goto("/?spec=nema34")
+  await expect(spec(page)).toHaveValue("nema34")
+  await settle(page)
+  await expect(canvas(page)).toBeVisible()
+  await expect(dimensions(page)).toContainText("86 × 98 × 111.5")
+})

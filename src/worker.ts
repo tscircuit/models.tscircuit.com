@@ -108,7 +108,11 @@ export default {
     }
     // Library versions are bundled into the Worker, so upgrades cannot reuse old exports.
     const identity = JSON.stringify([
-      CACHE_VERSION,
+      // Explicit round/plain NEMA34 variants share resolved dimensions
+      // with the stock keyed shaft and rear casting.
+      entry.fn === "nema" && config.values.nemaSize === 34
+        ? [CACHE_VERSION, config.spec]
+        : CACHE_VERSION,
       entry.library,
       entry.fn,
       config.values,
